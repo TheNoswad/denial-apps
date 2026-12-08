@@ -2,7 +2,8 @@
 //! phonewave/services/modem/dmail/DESIGN.md). dmail runs the engine only
 //! while a client asks: Settings asks through a `Link` while the user wants
 //! the page to locate the phone, and dmail lets go once Settings stops or
-//! leaves the bus.
+//! leaves the bus. Wi-Fi location is dmail's saved switch for GeoClue's
+//! Wi-Fi source (`Location1.WifiLocation`).
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -67,6 +68,9 @@ pub struct State {
     pub used: u32,
     /// Satellites the engine hears now.
     pub tracked: u32,
+    /// Whether GeoClue may send the Wi-Fi networks around the phone to an
+    /// online service; None with a dmail from before the switch.
+    pub wifi: Option<bool>,
 }
 
 /// The way to dmail's location.
@@ -79,16 +83,24 @@ impl Link {
     /// Asks dmail to run the GPS until `stop`, or until Settings leaves the
     /// bus.
     pub async fn start(&self) -> zbus::Result<()> {
-        self.call("Start").await
+        self.call("Start", &()).await
     }
 
     pub async fn stop(&self) -> zbus::Result<()> {
-        self.call("Stop").await
+        self.call("Stop", &()).await
     }
 
-    async fn call(&self, method: &str) -> zbus::Result<()> {
+    /// Saved by dmail, which restarts GeoClue with it.
+    pub async fn set_wifi(&self, on: bool) -> zbus::Result<()> {
+        self.call("SetWifiLocation", &(on,)).await
+    }
+
+    async fn call<B>(&self, method: &str, body: &B) -> zbus::Result<()>
+    where
+        B: serde::Serialize + zbus::zvariant::DynamicType,
+    {
         self.bus
-            .call_method(Some(NAME), PATH, Some(LOCATION), method, &())
+            .call_method(Some(NAME), PATH, Some(LOCATION), method, body)
             .await
             .map(drop)
     }
@@ -125,6 +137,7 @@ impl Link {
             fix: position.and_then(fix),
             used: get(&props, "SatellitesUsed").unwrap_or(0),
             tracked: get(&props, "SatellitesTracked").unwrap_or(0),
+            wifi: get(&props, "WifiLocation"),
         }))
     }
 }

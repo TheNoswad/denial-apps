@@ -1,5 +1,6 @@
 //! The Location page: where the GPS is, a switch that has it locate the
-//! phone while the page is open, the position it found, and each app's
+//! phone while the page is open, the position it found, the Wi-Fi location
+//! switch, and each app's
 //! answer to Denial's location question. The GPS goes through dmail's
 //! `location::Link`; the answers live in the portal permission store, where
 //! denial-portal's GeoClue agent writes them.
@@ -104,6 +105,9 @@ impl Settings {
                     parts.push(self.info_island(self.position_rows(&fix, state)));
                 }
             }
+            if let (Some(_), Some(wifi)) = (&location.link, state.wifi) {
+                parts.push(self.wifi_island(wifi, layer, cx));
+            }
         }
 
         parts.push(self.chip_row("Apps"));
@@ -186,6 +190,47 @@ impl Settings {
             .child(self.live(switch, live, cx, move |this, _, cx| {
                 this.set_locating(!locating, cx)
             }))
+    }
+
+    /// Wi-Fi location: dmail's switch for GeoClue's Wi-Fi source.
+    fn wifi_island(&self, on: bool, layer: Layer, cx: &mut Context<Self>) -> Div {
+        let switch = self
+            .row(
+                "wifi-location",
+                Some(Icon::Wifi),
+                "Wi-Fi location",
+                Some(
+                    "Finds you in seconds, indoors too, by sending the Wi-Fi networks around you to Positon"
+                        .into(),
+                ),
+                (true, true),
+            )
+            .child(self.toggle(on));
+        let live = layer.live() && !self.location.switching_wifi;
+        island(&self.look).child(self.live(switch, live, cx, move |this, _, cx| {
+            this.set_wifi_location(!on, cx)
+        }))
+    }
+
+    /// dmail saves it and announces the change, which the page then shows.
+    fn set_wifi_location(&mut self, on: bool, cx: &mut Context<Self>) {
+        let Some(link) = self.location.link.clone() else {
+            return;
+        };
+        self.location.switching_wifi = true;
+        cx.spawn(async move |this, cx| {
+            let result = link.set_wifi(on).await;
+            let _ = this.update(cx, |view, cx| {
+                view.location.switching_wifi = false;
+                if let Err(error) = result {
+                    eprintln!("settings: Wi-Fi location: {error}");
+                    view.note("Could not change Wi-Fi location", cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     fn position_rows(&self, fix: &Fix, state: &location::State) -> Vec<Info> {

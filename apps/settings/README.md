@@ -101,7 +101,11 @@ heard, the position's time). dmail runs the engine only while a client
 asks: the switch calls `Location1.Start`, and Settings calls `Stop` when it
 goes off or the page closes; dmail also lets go when Settings leaves the
 bus, and Settings asks again when dmail restarts. Without dmail, or with a
-modem that has no location engine, the page says there is no GPS. Below,
+modem that has no location engine, the page says there is no GPS. A
+"Wi-Fi location" switch follows dmail's saved `Location1.WifiLocation` and
+changes it with `SetWifiLocation`: on, GeoClue sends the Wi-Fi networks
+around the phone to Positon for a position in seconds; off (dmail's
+default), it sends none. A dmail without the switch shows none. Below,
 each app's answer to Denial's location question (Ask, Allow, Deny), from
 the portal permission store, table `denial`, entry `location`: the entry
 denial-portal's GeoClue agent reads and writes, edited like those on the
